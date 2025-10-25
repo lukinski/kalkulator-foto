@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kalkulator opłacalności wariantów – Komunia</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { background: #f8f9fa; color: #212529; }
+    .card { background: #fff; border: 1px solid #dee2e6; }
+    .badge.best { background: rgba(0,195,137,0.15); color: #0f5132; border:1px solid rgba(0,195,137,0.4); }
+    .price { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <div class="container py-4">
+    <div class="row mb-3">
+      <div class="col-12">
+        <h1 class="h3 mb-1">Kalkulator opłacalności wariantów (Komunia)</h1>
+        <p class="text-muted">Wpisz, ile zdjęć chcesz zamówić. Kalkulator porówna koszty w wariantach <strong>1</strong>, <strong>2</strong>, <strong>3</strong> i <strong>4</strong> i wskaże najkorzystniejszą opcję dla jednego dziecka.</p>
+      </div>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-lg-7">
+        <div class="card p-3 mb-3">
+          <h2 class="h5">Twoje zamówienie</h2>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label for="albumType" class="form-label">Album (3 ujęcia)</label>
+              <select id="albumType" class="form-select">
+                <option value="none">Brak albumu</option>
+                <option value="report">Album z ujęć reportażowych</option>
+              </select>
+              <div class="form-text">Wariant 1 ma w cenie 3 „sztywne” ujęcia (grupowe, przyjęcie, z księżmi).</div>
+            </div>
+            <div class="col-md-6">
+              <label for="reportCount" class="form-label">Dodatkowe ujęcia reportażowe</label>
+              <input id="reportCount" type="number" min="0" step="1" value="6" class="form-control" />
+              <div class="form-text">Poza ewentualnym albumem.</div>
+            </div>
+            <div class="col-md-6">
+              <label for="indyCount" class="form-label">Ujęcia indywidualne (POZY)</label>
+              <input id="indyCount" type="number" min="0" step="1" value="3" class="form-control" />
+            </div>
+            <div class="col-md-6">
+              <label for="childs" class="form-label">Liczba dzieci (płacących)</label>
+              <input id="childs" type="number" min="1" step="1" value="1" class="form-control" />
+              <div class="form-text">Zwykle 1 – kalkulacja <em>na dziecko</em>. Zwielokrotni koszty.</div>
+            </div>
+          </div>
+          <p class="text-muted small mt-3 mb-0">Ceny są stałe zgodnie z cennikiem (poniżej) i nie można ich edytować.</p>
+        </div>
+
+        <div class="card p-3">
+          <h2 class="h6 mb-2">Cennik (informacyjnie)</h2>
+          <ul class="list-unstyled mb-0">
+            <li><strong>Wariant 1</strong>: opłata od dziecka: <code>150 zł</code>; album 3 ujęcia w cenie; dodatkowe: reportaż <code>12 zł</code>/szt. (odb+plik), indywidualne <code>22 zł</code>/szt. (odb+plik)</li>
+            <li><strong>Wariant 2</strong>: reportaż <code>12 zł</code>/szt. (odb+plik), indywidualne <code>22 zł</code>/szt. (odb+plik), album = suma cen 3 ujęć</li>
+            <li><strong>Wariant 3</strong>: składka od dziecka: <code>50 zł</code>; reportaż <code>6 zł</code>/szt. (pliki w cenie), indywidualne <code>12 zł</code>/szt. (pliki w cenie); album: 3× odpowiednia cena (raport) + <code>6 zł</code> za sam album</li>
+            <li><strong>Wariant 4</strong>: brak składki; album stałe <code>36 zł</code>; zdjęcia jak w W2 (reportaż <code>12 zł</code>, indywidualne <code>22 zł</code> – oba odb+plik)</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="col-lg-5">
+        <div class="card p-3 h-100">
+          <h2 class="h5">Wyniki</h2>
+          <div class="table-responsive">
+            <table class="table align-middle" id="resultTable">
+              <thead>
+                <tr>
+                  <th>Wariant</th>
+                  <th>Szczegóły</th>
+                  <th class="text-end">Suma</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="3" class="text-muted small" id="footnote"></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+  <script>
+    const PRICES = { v1base: 150, v3fee: 50, w2: { report: 12, indy: 22 }, w3: { report: 6, indy: 12, albumExtra: 6 }, w4: { album: 36 } };
+    const fmt = (n) => `${n.toFixed(0)} zł`;
+
+    function getInputs() {
+      const albumType = $('#albumType').val();
+      const reportCount = +($('#reportCount').val() || 0);
+      const indyCount = +($('#indyCount').val() || 0);
+      const childs = Math.max(1, +($('#childs').val() || 1));
+      return { albumType, reportCount, indyCount, childs, albumShots: 3 };
+    }
+
+    function computeAll() {
+      const x = getInputs();
+
+      const w1 = (PRICES.v1base + x.reportCount * PRICES.w2.report + x.indyCount * PRICES.w2.indy) * x.childs;
+      const w1Break = [`opłata bazowa: ${fmt(PRICES.v1base)} × ${x.childs}`, x.reportCount ? `reportaż: ${x.reportCount} × ${fmt(PRICES.w2.report)}` : null, x.indyCount ? `indywidualne: ${x.indyCount} × ${fmt(PRICES.w2.indy)}` : null, (x.albumType !== 'none') ? `album (3 w cenie)` : `bez albumu`].filter(Boolean).join(' • ');
+
+      const a2 = x.albumType === 'report' ? x.albumShots * PRICES.w2.report : 0;
+      const w2 = (a2 + x.reportCount * PRICES.w2.report + x.indyCount * PRICES.w2.indy) * x.childs;
+      const w2Break = [a2 ? `album: ${fmt(a2 / x.childs)} (3 ujęcia)` : `bez albumu`, x.reportCount ? `reportaż: ${x.reportCount} × ${fmt(PRICES.w2.report)}` : null, x.indyCount ? `indywidualne: ${x.indyCount} × ${fmt(PRICES.w2.indy)}` : null].filter(Boolean).join(' • ');
+
+      let a3 = 0;
+      if (x.albumType === 'report') a3 = x.albumShots * PRICES.w3.report + PRICES.w3.albumExtra;
+
+      const w3 = (PRICES.v3fee + a3 + x.reportCount * PRICES.w3.report + x.indyCount * PRICES.w3.indy) * x.childs;
+      const w3Break = [`składka: ${fmt(PRICES.v3fee)} × ${x.childs}`, a3 ? `album: ${fmt(a3 / x.childs)} (3 ujęcia + ${fmt(PRICES.w3.albumExtra)} za album)` : `bez albumu`, x.reportCount ? `reportaż: ${x.reportCount} × ${fmt(PRICES.w3.report)}` : null, x.indyCount ? `indywidualne: ${x.indyCount} × ${fmt(PRICES.w3.indy)}` : null].filter(Boolean).join(' • ');
+
+      const a4 = (x.albumType !== 'none') ? PRICES.w4.album : 0;
+      const w4 = (a4 + x.reportCount * PRICES.w2.report + x.indyCount * PRICES.w2.indy) * x.childs;
+      const w4Break = [a4 ? `album: ${fmt(a4 / x.childs)} (stałe ${fmt(PRICES.w4.album)})` : `bez albumu`, x.reportCount ? `reportaż: ${x.reportCount} × ${fmt(PRICES.w2.report)}` : null, x.indyCount ? `indywidualne: ${x.indyCount} × ${fmt(PRICES.w2.indy)}` : null].filter(Boolean).join(' • ');
+
+      const rows = [
+        { name: 'Wariant 1', sum: w1, detail: w1Break },
+        { name: 'Wariant 2', sum: w2, detail: w2Break },
+        { name: 'Wariant 3', sum: w3, detail: w3Break },
+        { name: 'Wariant 4', sum: w4, detail: w4Break }
+      ];
+
+      const minSum = Math.min(...rows.map(r => r.sum));
+      const bestRows = rows.filter(r => r.sum === minSum);
+
+      const $tbody = $('#resultTable tbody').empty();
+      rows.forEach(r => {
+        const isBest = bestRows.some(b => b.name === r.name);
+        const badge = isBest ? '<span class="badge best ms-1">najkorzystniejszy</span>' : '';
+        $tbody.append(`<tr><td>${r.name} ${badge}</td><td>${r.detail}</td><td class='text-end price'><strong>${fmt(r.sum)}</strong></td></tr>`);
+      });
+
+      const bestNames = bestRows.map(r => r.name).join(', ');
+      $('#footnote').text(`Najniższy koszt: ${bestNames} – ${fmt(minSum)} (dla ${$('#childs').val()} dziecka/dzieci).`);
+    }
+
+    $(function(){ $('#albumType').val('report'); computeAll(); $('#albumType, #reportCount, #indyCount, #childs').on('input change', computeAll); });
+  </script>
+</body>
+</html>
